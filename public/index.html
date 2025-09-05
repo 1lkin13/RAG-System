@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RAG Demo</title>
+    <style>
+      :root { --bg1:#0f172a; --bg2:#1e293b; --text:#e5e7eb; --muted:#94a3b8; --border:rgba(255,255,255,.16); --card:rgba(255,255,255,.06); --indigo:#6366f1; --cyan:#22d3ee; }
+      *{box-sizing:border-box}
+      html,body{height:100%}
+      body{margin:0;color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;background:
+        radial-gradient(1100px 600px at 10% -20%, rgba(99,102,241,.18), transparent 60%),
+        radial-gradient(1000px 600px at 110% 10%, rgba(34,211,238,.14), transparent 60%),
+        linear-gradient(135deg, var(--bg1), var(--bg2));}
+      .container{max-width:1100px;margin:0 auto;padding:32px 16px 56px; overflow-x:hidden}
+      .header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+      .brand{display:flex;align-items:center;gap:10px}
+      .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--indigo),var(--cyan));box-shadow:0 10px 25px rgba(99,102,241,.25)}
+      h1{margin:0;font-size:20px;letter-spacing:.2px}
+      .muted{color:var(--muted);font-size:13px}
+      .grid{display:grid;grid-template-columns:1fr;gap:16px}
+      @media(min-width:900px){.grid{grid-template-columns:1fr 1fr}}
+      .card{border:1px solid var(--border);background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.03));backdrop-filter:blur(8px);border-radius:14px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease}
+      .card:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.25);box-shadow:0 16px 40px rgba(0,0,0,.35)}
+      .card h3{margin:4px 0 10px;font-size:16px;font-weight:600}
+      label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;letter-spacing:.2px}
+      textarea{width:100%;min-height:140px;padding:12px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:12px;outline:none;resize:vertical;transition:border-color .2s ease, box-shadow .2s ease, background .2s ease}
+      textarea::placeholder{color:#7c879a}
+      textarea:focus{border-color:rgba(99,102,241,.65);box-shadow:0 0 0 4px rgba(99,102,241,.18);background:rgba(255,255,255,.07)}
+      .actions{display:flex;align-items:center;gap:10px;margin-top:10px}
+      .btn{padding:10px 14px;border:1px solid transparent;border-radius:10px;color:#fff;cursor:pointer;font-weight:600;letter-spacing:.2px;background:linear-gradient(135deg,var(--indigo),var(--cyan));box-shadow:0 8px 22px rgba(99,102,241,.25);transition:transform .15s ease, box-shadow .2s ease, filter .2s ease}
+      .btn:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 12px 30px rgba(99,102,241,.35)}
+      .btn.secondary{background:transparent;border-color:var(--border);color:var(--text);box-shadow:none}
+      .btn.secondary:hover{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.05)}
+      pre{background:#0b1220;color:#e5e7eb;padding:14px;border-radius:12px;border:1px solid var(--border);overflow-y:auto;overflow-x:hidden;max-height:260px;white-space:pre-wrap;word-break:break-word}
+      .desc{margin-top:4px;font-size:12px;color:var(--muted)}
+      .answer{position:relative;border:1px solid rgba(99,102,241,.45);background:linear-gradient(180deg, rgba(34,211,238,.12), rgba(99,102,241,.12));
+        padding:14px 14px 14px 18px;border-radius:12px;margin:10px 0;color:#eef4ff;font-weight:700;letter-spacing:.2px;
+        box-shadow:0 10px 24px rgba(99,102,241,.18)}
+      .answer::before{content:"";position:absolute;left:8px;top:10px;bottom:10px;width:4px;border-radius:4px;background:linear-gradient(180deg, var(--cyan), var(--indigo))}
+      .chip{display:inline-block;padding:4px 8px;border-radius:999px;background:rgba(34,211,238,.15);border:1px solid rgba(34,211,238,.35);font-size:12px;color:#dff9ff}
+      .list{list-style:none;padding:0;margin:6px 0}
+      .list li{padding:8px 10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:rgba(255,255,255,.04)}
+      .list small{color:var(--muted)}
+      .spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;display:inline-block;animation:spin .8s linear infinite;vertical-align:middle;margin-left:8px}
+      @keyframes spin{to{transform:rotate(360deg)}}
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <div class="brand">
+          <div class="logo"></div>
+          <div>
+            <h1>RAG Demo</h1>
+            <div class="muted">Lokal embedding + vektor axtarış</div>
+          </div>
+        </div>
+        <div>
+          <button class="btn secondary" onclick="openModal()">Bütün Baza</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <!-- Card 1: Upload -->
+        <div class="card">
+          <h3>Məzmun Yüklə</h3>
+          <label for="upText">Mətn</label>
+          <textarea id="upText" placeholder="Mətni buraya yaz..."></textarea>
+          <div class="actions">
+            <button class="btn" onclick="upload()">Göndər</button>
+          </div>
+          <div class="desc">Yazdığın mətn embedding ilə DB-yə əlavə olunur.</div>
+          <pre id="upOut"></pre>
+        </div>
+
+        <!-- Card 2: LLM QA (Gemini, grounded) -->
+        <div class="card">
+          <h3>LLM QA (Gemini)</h3>
+          <label for="qaTextLLM">Sual</label>
+          <textarea id="qaTextLLM" placeholder="Sualınızı yazın..."></textarea>
+          <div class="actions">
+            <button class="btn" onclick="qaLLM()">Cavab al (LLM)</button>
+          </div>
+          <div class="desc">Cavab yalnız bazadakı ən uyğun parçaya əsasən generasiya olunur.</div>
+          <div id="qaBest" class="answer" style="display:none"></div>
+          <ul id="qaList" class="list"></ul>
+          <details style="margin-top:6px">
+            <summary style="cursor:pointer">JSON cavabı göstər</summary>
+            <pre id="qaOutLLM"></pre>
+          </details>
+        </div>
+      </div>
+
+      <!-- Modal: Tüm Baza -->
+      <div id="modal" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5)">
+        <div style="width: min(900px, 92vw); max-height: 82vh; overflow:auto; background:#0b1220; border:1px solid var(--border); border-radius:12px; padding:16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px; margin-bottom:10px;">
+            <div style="font-weight:700">Bütün Baza</div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn secondary" onclick="clearAll()">Boşalt</button>
+              <button class="btn secondary" onclick="closeModal()">Bağla</button>
+            </div>
+          </div>
+          <pre id="modalBody" style="max-height:70vh"></pre>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      async function upload(){
+        const btn = document.querySelector('.card .actions .btn');
+        const content = document.getElementById('upText').value.trim();
+        if (!content) { document.getElementById('upOut').textContent='Mətn boş ola bilməz.'; return; }
+        const prev = btn.textContent; btn.textContent='Göndərilir...'; btn.disabled=true; btn.insertAdjacentHTML('beforeend','<span class="spinner"></span>');
+        try{
+          const r = await fetch('/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({content}) });
+          const j = await r.json();
+          document.getElementById('upOut').textContent = JSON.stringify(j, null, 2);
+        } finally {
+          btn.textContent=prev; btn.disabled=false;
+        }
+      }
+      async function openModal(){
+        const r = await fetch('/query/all');
+        const j = await r.json();
+        document.getElementById('modalBody').textContent = JSON.stringify(j, null, 2);
+        document.getElementById('modal').style.display = 'flex';
+      }
+      function closeModal(){ document.getElementById('modal').style.display = 'none'; }
+      
+      function _truncate(s, n){ s = String(s||''); return s.length>n ? s.slice(0,n)+'…' : s; }
+      async function qaLLM(){
+        const btn = document.querySelectorAll('.card .actions .btn')[1];
+        const question = document.getElementById('qaTextLLM').value.trim();
+        if (!question) { document.getElementById('qaOutLLM').textContent='Zəhmət olmasa sual yazın.'; return; }
+        const prev = btn.textContent; btn.textContent='Sorğulanır...'; btn.disabled=true; btn.insertAdjacentHTML('beforeend','<span class="spinner"></span>');
+        try{
+          const r = await fetch('/qa/llm', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, k:5}) });
+          const j = await r.json();
+          document.getElementById('qaOutLLM').textContent = JSON.stringify(j, null, 2);
+          const best = document.getElementById('qaBest');
+          if (j && j.answer){ best.style.display='block'; best.textContent = 'Cavab: ' + String(j.answer).trim(); }
+          const ul = document.getElementById('qaList'); ul.innerHTML='';
+          if (j && Array.isArray(j.context)){
+            j.context.forEach((c,i)=>{
+              const li = document.createElement('li');
+              li.innerHTML = `<div>${_truncate(c.content||'', 220)}</div><small>distance: ${Number(c.distance).toFixed ? Number(c.distance).toFixed(4) : c.distance}</small>`;
+              ul.appendChild(li);
+            });
+          }
+        } finally {
+          btn.textContent=prev; btn.disabled=false;
+        }
+      }
+      async function clearAll(){
+        const ok = confirm('Bütün bazanı silmək istəyirsiniz?');
+        if(!ok) return;
+        const r = await fetch('/query/all', { method:'DELETE' });
+        if (r.ok) {
+          document.getElementById('modalBody').textContent = '{ "status": "təmizləndi" }';
+        }
+      }
+    </script>
+  </body>
+  </html>
+
+
