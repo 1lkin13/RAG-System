@@ -119,7 +119,7 @@ async function answerWithLLM(req, res) {
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
 
-    const prompt = `Aşağıda sadece benim sağladığım materyaller var. Sadece bu metinlere dayanarak kısa ve kesin cevap ver. Eğer cevabı metinlerde bulamazsan 'Bilmirəm' de.\n\nSual: ${question}\n\nMateriallar:\n${context}`;
+    const prompt = `Aşağıda sadece benim sağladığım materyaller var. Sadece bu metinlere dayanarak kısa ve kesin cevap ver. Eğer cevabı metinlerde bulamazsan 'Bu haqqda məlumat yoxdur bazada' de.\n\nSual: ${question}\n\nMateriallar:\n${context} Toplama çıxmma vurma kimi riyazi emeliyyatlari özün et bazada olmmasada dataya görə`;
     const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
     const text = resp.response.text();
 
@@ -131,5 +131,76 @@ async function answerWithLLM(req, res) {
 }
 
 module.exports.answerWithLLM = answerWithLLM;
+
+/**
+ * LLM (Gemini) grounded QA - Stream endpoint
+ */
+async function answerWithLLMStream(req, res) {
+  try {
+    const { question, k = 5 } = req.query;
+    if (!question) return res.status(400).json({ error: "question gerekli" });
+
+    // 1) Query embedding
+    const emb = await generateEmbedding(question);
+    const nums = (emb || []).map((n) => Number(n) || 0);
+    const fixed = nums.length >= DIM ? nums.slice(0, DIM) : nums.concat(new Array(DIM - nums.length).fill(0));
+    const vectorLiteral = `[${fixed.map((n) => Number(n) || 0).join(",")}]`;
+    const topK = Math.max(1, parseInt(k, 10) || 5);
+
+    // 2) Top-k chunks
+    const sql = `
+      WITH q AS (SELECT CAST($1 AS vector) AS v)
+      SELECT content, embedding <-> (SELECT v FROM q) AS distance
+      FROM chunks
+      ORDER BY distance ASC
+      LIMIT $2`;
+    let { rows } = await pool.query(sql, [vectorLiteral, topK]);
+    if (!rows || rows.length === 0) {
+      const tf = await pool.query(
+        `SELECT content, 1e9 AS distance FROM chunks WHERE length(content) > 10 ORDER BY similarity(content, $1::text) DESC LIMIT $2`,
+        [question, topK]
+      );
+      rows = tf.rows;
+    }
+    const context = rows.map((r, i) => `(${i+1}) ${r.content}`).join("\n\n");
+
+    // 3) LLM çağrısı
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return res.status(500).json({ error: "GEMINI_API_KEY eksik" });
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+
+    const prompt = `Aşağıda sadece benim sağladığım materyaller var. Sadece bu metinlere dayanarak kısa ve kesin cevap ver. Eğer cevabı metinlerde bulamazsan 'Bilmirəm' de.\n\nSual: ${question}\n\nMateriallar:\n${context}`;
+    
+    // Stream response
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Cache-Control'
+    });
+
+    const result = await model.generateContentStream({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
+    let fullResponse = '';
+    
+    for await (const chunk of result.stream) {
+      const chunkText = chunk.text();
+      fullResponse += chunkText;
+      
+      res.write(`data: ${JSON.stringify({ type: 'chunk', content: chunkText })}\n\n`);
+    }
+    
+    res.write(`data: ${JSON.stringify({ type: 'done', fullResponse })}\n\n`);
+    res.end();
+    
+  } catch (err) {
+    console.error("QA LLM STREAM ERROR:", err);
+    res.write(`data: ${JSON.stringify({ type: 'error', error: 'QA LLM error' })}\n\n`);
+    res.end();
+  }
+}
+
+module.exports.answerWithLLMStream = answerWithLLMStream;
 
 

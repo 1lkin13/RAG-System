@@ -16,7 +16,15 @@ async function uploadDocument(req, res) {
     const normalizeToDim = (arr, dim) => {
       const nums = (arr || []).map((n) => Number(n) || 0);
       if (nums.length >= dim) return nums.slice(0, dim);
-      return nums.concat(new Array(dim - nums.length).fill(0));
+      if (nums.length === 0) return new Array(dim).fill(0);
+      
+      // Güvenli array oluşturma
+      const result = [...nums];
+      const diff = dim - nums.length;
+      for (let i = 0; i < diff; i++) {
+        result.push(0);
+      }
+      return result;
     };
     const toVectorLiteral = (value, dim) => {
       let vectorArray;
@@ -62,7 +70,7 @@ async function uploadDocument(req, res) {
     for (const piece of pieces) {
       const vec = await generateEmbedding(piece);
       const arr = (vec || []).map((n)=>Number(n)||0);
-      const fixed = arr.length >= DIM ? arr.slice(0, DIM) : arr.concat(new Array(DIM - arr.length).fill(0));
+      const fixed = normalizeToDim(arr, DIM);
       const lit = `[${fixed.join(',')}]`;
       await pool.query(
         "INSERT INTO chunks (doc_id, content, embedding) VALUES ($1, $2, CAST($3 AS vector))",
